@@ -15,7 +15,7 @@ global using DiyanetNamazVakti.Api.Core.Constants;
 global using DiyanetNamazVakti.Api.Core.Caching;
 global using DiyanetNamazVakti.Api.Core.Settings;
 global using DiyanetNamazVakti.Api.Service;
-global using DiyanetNamazVakti.Api.Service.Implementations;
+global using DiyanetNamazVakti.Api.Service.Concrete;
 global using Microsoft.Extensions.Caching.Memory;
 global using Microsoft.Extensions.Options;
 global using DiyanetNamazVakti.Api.Core.Enums;

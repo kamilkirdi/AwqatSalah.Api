@@ -1,4 +1,4 @@
-﻿using Asp.Versioning;
+using Asp.Versioning;
 
 namespace DiyanetNamazVakti.Api.WebCommon.Extensions;
 
@@ -18,7 +18,7 @@ public static class ApiVersioningExtension
             //new MediaTypeApiVersionReader("api-version")
             //);
 
-        }).AddApiExplorer(config =>
+        }).AddMvc().AddApiExplorer(config =>
         {
             config.GroupNameFormat = "'v'VVV";
             config.SubstituteApiVersionInUrl = true;

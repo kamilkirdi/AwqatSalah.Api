@@ -51,10 +51,8 @@ builder.Services
 //Api Versioning
 builder.Services.AddAndConfigureApiVersioning();
 
-// Learn more about configuring Swagger/OpenAPI at https://aka.ms/aspnetcore/swashbuckle
-builder.Services.AddEndpointsApiExplorer();
-builder.Services.AddSwaggerGen();
-builder.Services.ConfigureSwagger();
+// OpenAPI documents (one per API version) + Scalar UI
+builder.Services.ConfigureOpenApi();
 
 var app = builder.Build();
 
@@ -62,8 +60,7 @@ var app = builder.Build();
 if (app.Environment.IsDevelopment())
 {
     var apiVersionDescriptionProvider = app.Services.GetRequiredService<IApiVersionDescriptionProvider>();
-    app.UseSwaggerWithVersioning(apiVersionDescriptionProvider);
-    //app.UseSwaggerUI();
+    app.MapOpenApiWithVersioning(apiVersionDescriptionProvider);
 }
 else
 {
