@@ -1967,5 +1967,41 @@ namespace DiyanetNamazVakti.Api.Core.Globalization {
                 return ResourceManager.GetString("Yes", resourceCulture);
             }
         }
+        /// <summary>
+        ///   Günlük ifadesine benzer yerelleştirilmiş dizeyi arar.
+        /// </summary>
+        public static string Daily {
+            get {
+                return ResourceManager.GetString("Daily", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Haftalık ifadesine benzer yerelleştirilmiş dizeyi arar.
+        /// </summary>
+        public static string Weekly {
+            get {
+                return ResourceManager.GetString("Weekly", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Aylık ifadesine benzer yerelleştirilmiş dizeyi arar.
+        /// </summary>
+        public static string Monthly {
+            get {
+                return ResourceManager.GetString("Monthly", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Yıllık ifadesine benzer yerelleştirilmiş dizeyi arar.
+        /// </summary>
+        public static string Yearly {
+            get {
+                return ResourceManager.GetString("Yearly", resourceCulture);
+            }
+        }
+        
     }
 }

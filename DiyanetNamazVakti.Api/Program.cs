@@ -31,6 +31,9 @@ builder.Services.AddScoped<IAwqatSalahConnectService, AwqatSalahApiService>();
 builder.Services.AddTransient<IPlaceService, PlaceService>();
 builder.Services.AddTransient<IDailyContentService, DailyContentService>();
 builder.Services.AddTransient<IAwqatSalahService, AwqatSalahService>();
+builder.Services.AddTransient<IQuotaService, QuotaService>();
+builder.Services.AddTransient<IIslamicReligiousDayService, IslamicReligiousDayService>();
+builder.Services.AddTransient<ISignLanguageKhutbahService, SignLanguageKhutbahService>();
 
 builder.Services
     .AddControllers()

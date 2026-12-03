@@ -964,4 +964,16 @@
     <value>Evet</value>
     <comment>Evet</comment>
   </data>
+  <data name="Daily" xml:space="preserve">
+    <value>Günlük</value>
+  </data>
+  <data name="Weekly" xml:space="preserve">
+    <value>Haftalık</value>
+  </data>
+  <data name="Monthly" xml:space="preserve">
+    <value>Aylık</value>
+  </data>
+  <data name="Yearly" xml:space="preserve">
+    <value>Yıllık</value>
+  </data>
 </root>
