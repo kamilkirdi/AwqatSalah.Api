@@ -61,6 +61,18 @@ $key  = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::Ge
 $hash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding.UTF8.GetBytes($key))).ToLower()
 "Anahtar: $key`nKeyHash: $hash"
 ```
+```powershell
+# Windows PowerShell 5.1 ve PowerShell 7+ (ToHexString kullanmaz)
+$rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+$buf = New-Object byte[] 32
+$rng.GetBytes($buf)
+$key = -join ($buf | ForEach-Object { $_.ToString('x2') })
+$sha   = [Security.Cryptography.SHA256]::Create()
+$hb    = $sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($key))
+$hash  = -join ($hb | ForEach-Object { $_.ToString('x2') })
+"Anahtar: $key`nKeyHash: $hash"
+```
+
 Anahtarı istemciye verin, `KeyHash` değerini yapılandırmaya yazın.
 
 #### 2) Yönetim uçları (`MyApiClientSettings`)
