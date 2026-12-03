@@ -1,10 +1,16 @@
 using DiyanetNamazVakti.Api.Service.Interfaces;
+using DiyanetNamazVakti.Api.WebCommon.Security;
 using Microsoft.AspNetCore.Mvc;
 
 namespace DiyanetNamazVakti.Api.Controllers;
 
+/// <summary>
+/// Yukarı akış (Diyanet) hesabının kota durumunu gösterir. Bu bilgi işletmecinin hesabına aittir; bu yüzden
+/// yönetim ucu olarak korunur (bkz. <see cref="AdminEndpointAttribute"/>).
+/// </summary>
 [Route("api/[controller]")]
 [ApiController]
+[AdminEndpoint]
 public class QuotaController : ControllerBase
 {
     private readonly IQuotaService _quotaService;

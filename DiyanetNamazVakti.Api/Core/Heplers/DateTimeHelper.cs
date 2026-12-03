@@ -39,6 +39,16 @@ public static class DateTimeHelper
         return new DateTimeOffset(endLocal, offset).LocalDateTime;
     }
 
+    /// <summary>
+    /// <see cref="EndOfTurkeyDay()"/> + 0 ile <paramref name="maxJitter"/> arasında rastgele bir gecikme.
+    /// Gün sonunda tüm kayıtların aynı anda düşüp yukarı akışa toplu istek gitmesini yayar. Yalnızca gün içinde
+    /// birkaç dakika bayat kalmasının sakıncası olmayan veriler için kullanın (günlük vakitler için kullanmayın).
+    /// </summary>
+    public static DateTime EndOfTurkeyDay(TimeSpan maxJitter)
+    {
+        return EndOfTurkeyDay().AddSeconds(Random.Shared.NextDouble() * maxJitter.TotalSeconds);
+    }
+
     public static DateTime FirstOfCurrentYear(this DateTime dateTime)
     {
         return new DateTime(DateTime.Now.Year, 1, 1, 0, 0, 0, 0);

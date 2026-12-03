@@ -11,11 +11,17 @@ public class AwqatSalahApiService : IAwqatSalahConnectService
     private readonly HttpClient _client;
     private readonly IAwqatSalahSettings _awqatSalahSettings;
     private readonly int _tokenLifeTimeMinutes;
+    private readonly ILogger<AwqatSalahApiService> _logger;
 
-    public AwqatSalahApiService(ICacheService cacheService, IHttpClientFactory clientFactory, IAwqatSalahSettings awqatSalahSettings)
+    /// <summary>Başarısız yanıtın loga yazılacak en fazla gövde uzunluğu.</summary>
+    private const int MaxLoggedBodyLength = 300;
+
+    public AwqatSalahApiService(ICacheService cacheService, IHttpClientFactory clientFactory, IAwqatSalahSettings awqatSalahSettings,
+        ILogger<AwqatSalahApiService> logger)
     {
         _awqatSalahSettings = awqatSalahSettings;
         _cacheService = cacheService;
+        _logger = logger;
         _tokenLifeTimeMinutes = awqatSalahSettings.TokenLifetimeMinutes + awqatSalahSettings.RefreshTokenLifetimeMinutes;
         _client = clientFactory.CreateClient("AwqatSalahApi");
     }
@@ -56,7 +62,39 @@ public class AwqatSalahApiService : IAwqatSalahConnectService
             var response = await result.Content.ReadFromJsonAsync<RestDataResult<T>>(JsonConstants.SerializerOptions, cancellationToken);
             return response!.Data;
         }
+
+        await LogFailureAsync(method, request, result, cancellationToken);
         return null;
+    }
+
+    /// <summary>
+    /// Yukarı akış başarısız yanıt verdiğinde durum kodunu ve kısaltılmış gövdeyi loglar; böylece "veri gelmiyor"
+    /// durumunun sebebi (kota, yetki, 406, kesinti...) görülebilir. İstek gövdesi (kimlik bilgisi içerebilir) asla loglanmaz.
+    /// </summary>
+    private async Task LogFailureAsync(MethodOption method, string path, HttpResponseMessage response, CancellationToken cancellationToken,
+        bool includeBody = true)
+    {
+        var body = string.Empty;
+        try
+        {
+            if (!includeBody)
+            {
+                body = "(gizli)";
+            }
+            else
+            {
+                body = await response.Content.ReadAsStringAsync(cancellationToken);
+                if (body.Length > MaxLoggedBodyLength)
+                    body = body[..MaxLoggedBodyLength] + "...";
+            }
+        }
+        catch (Exception ex) when (ex is HttpRequestException or IOException or OperationCanceledException or ObjectDisposedException)
+        {
+            // Gövde okunamadıysa yalnızca durum kodu loglanır.
+        }
+
+        _logger.LogWarning("Yukarı akış isteği başarısız: {Method} {Path} -> {StatusCode} {ReasonPhrase}. Yanıt: {Body}",
+            method, path, (int)response.StatusCode, response.ReasonPhrase, body);
     }
 
     /// <summary>
@@ -75,7 +113,7 @@ public class AwqatSalahApiService : IAwqatSalahConnectService
             _cacheService.Remove(CacheNameConstants.TokenCacheName);
     }
 
-    private async Task<TokenWithExpireModel> AddToken(CancellationToken cancellationToken)
+    private async Task<TokenWithExpireModel> AddToken(CancellationToken cancellationToken, bool isRetry = false)
     {
         // keepOnCompaction: token, önbellek kapasitesi dolduğunda gereksiz yeniden girişe yol açmasın.
         var token = await _cacheService.GetOrCreateAsync(CacheNameConstants.TokenCacheName, async () => await AwqatSalahLogin(cancellationToken),
@@ -103,7 +141,17 @@ public class AwqatSalahApiService : IAwqatSalahConnectService
             {
                 RemoveTokenIfSame(token);
                 _client.DefaultRequestHeaders.Authorization = null;
-                return await AddToken(cancellationToken);
+
+                // Yeni alınan token da süresi geçmiş görünüyorsa (örn. TokenLifetimeMinutes 0 ya da eksik) sonsuz
+                // yeniden giriş döngüsüne girip yukarı akışı Auth/Login istekleriyle doldurma.
+                if (isRetry)
+                {
+                    _logger.LogError("Yukarı akıştan alınan token hemen süresi geçmiş görünüyor. AwqatSalahSettings:TokenLifetimeMinutes ve " +
+                                     "RefreshTokenLifetimeMinutes ayarlarını kontrol edin.");
+                    throw new HttpRequestException("Token alınamadı.");
+                }
+
+                return await AddToken(cancellationToken, isRetry: true);
             }
         }
 
@@ -117,7 +165,10 @@ public class AwqatSalahApiService : IAwqatSalahConnectService
         var resultAuth = await _client.PostAsync("Auth/Login", loginCredential, cancellationToken: cancellationToken);
 
         if (!resultAuth.IsSuccessStatusCode)
+        {
+            await LogFailureAsync(MethodOption.Post, "Auth/Login", resultAuth, cancellationToken, includeBody: false);
             throw new HttpRequestException(resultAuth.StatusCode.ToString());
+        }
 
         using var stream = await resultAuth.Content.ReadAsStreamAsync();
         using var jsonDoc = await JsonDocument.ParseAsync(stream);
@@ -130,7 +181,11 @@ public class AwqatSalahApiService : IAwqatSalahConnectService
     {
         var resultAuth = await _client.GetAsync($"Auth/RefreshToken/{refreshToken}", cancellationToken: cancellationToken);
         if (!resultAuth.IsSuccessStatusCode)
+        {
+            // Yenileme anahtarı (refresh token) yolun içinde olduğu için yola yazılmaz.
+            await LogFailureAsync(MethodOption.Get, "Auth/RefreshToken/***", resultAuth, cancellationToken, includeBody: false);
             throw new HttpRequestException(resultAuth.StatusCode.ToString());
+        }
 
         using var stream = await resultAuth.Content.ReadAsStreamAsync();
         using var jsonDoc = await JsonDocument.ParseAsync(stream);

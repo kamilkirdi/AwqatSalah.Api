@@ -13,4 +13,10 @@ public interface IPlaceService
     Task<List<IdCodeName<int>>> GetCitiesByState(int stateId);
     Task<List<CityWithParentsModel>> GetCitiesByStateV2(int stateId);
     Task<CityDetailModel> GetCity(int cityId);
+
+    /// <summary>
+    /// Şehir kimliği geçerli ve sunulmasına izin verilen bir şehre ait mi? Yukarı akışa gitmeden, önbellekteki şehir listesiyle
+    /// karşılaştırır (PlaceSettings: ValidateCityIds, AllowedCountryIds, AllowedCityIds).
+    /// </summary>
+    Task<bool> IsCityAllowed(int cityId);
 }

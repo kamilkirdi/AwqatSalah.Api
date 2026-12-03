@@ -7,35 +7,65 @@ public class AwqatSalahService : IAwqatSalahService
     /// <summary>Tarih aralığı sorgusunda izin verilen en fazla gün farkı.</summary>
     private const int MaxDateRangeDays = 366;
 
-    private readonly IAwqatSalahSettings _namazVaktiSettings;
-    private readonly ICacheService _cacheService;
-    private readonly IAwqatSalahConnectService _awqatSalahApiService;
-
-    public AwqatSalahService(IAwqatSalahSettings namazVaktiSettings, ICacheService cacheService, IAwqatSalahConnectService awqatSalahApiService)
-    {
-        _namazVaktiSettings = namazVaktiSettings;
-        _cacheService = cacheService;
-        _awqatSalahApiService = awqatSalahApiService;
-    }
-
-    public async Task<List<AwqatSalahModel>> DailyAwqatSalah(int cityId)
-    {
-        var result = await _cacheService.GetOrCreateAsync("AwqatSalah.Daily." + cityId,
-            async () => await _awqatSalahApiService.CallService<List<AwqatSalahModel>>("/api/PrayerTime/Daily/" + cityId,
-            MethodOption.Get, null, new CancellationToken()),
-        DateTimeHelper.EndOfTurkeyDay());
-
-
-        return result;
-    }
-
     /// <summary>Aylık vakitler bu süreden eskiyse yukarı akıştan yenilenir (gün sonunda silinmez).</summary>
     private static readonly TimeSpan MonthlyMaxAge = TimeSpan.FromDays(7);
 
     /// <summary>Yenileme başarısız olsa bile bayat verinin en fazla bu kadar sunulacağı kesin sınır.</summary>
     private static readonly TimeSpan MonthlyHardExpiry = TimeSpan.FromDays(14);
 
+    /// <summary>Bayram vakitlerinin gün sonu yenilemesi, tüm şehirler aynı anda düşmesin diye bu süreye yayılır.</summary>
+    private static readonly TimeSpan EidRefreshJitter = TimeSpan.FromMinutes(30);
+
+    private readonly IAwqatSalahSettings _namazVaktiSettings;
+    private readonly ICacheService _cacheService;
+    private readonly IAwqatSalahConnectService _awqatSalahApiService;
+    private readonly IPlaceService _placeService;
+    private readonly PrayerTimeSettings _prayerTimeSettings;
+
+    public AwqatSalahService(IAwqatSalahSettings namazVaktiSettings, ICacheService cacheService, IAwqatSalahConnectService awqatSalahApiService,
+        IPlaceService placeService, IOptions<PrayerTimeSettings> prayerTimeSettings)
+    {
+        _namazVaktiSettings = namazVaktiSettings;
+        _cacheService = cacheService;
+        _awqatSalahApiService = awqatSalahApiService;
+        _placeService = placeService;
+        _prayerTimeSettings = prayerTimeSettings.Value;
+    }
+
+    /// <summary>
+    /// Geçersiz (ya da kapsam dışı) şehir kimliği yukarı akış kotasını tüketmesin diye, yukarı akışa çıkmadan önce doğrulanır.
+    /// </summary>
+    private async Task EnsureCityAllowed(int cityId)
+    {
+        if (!await _placeService.IsCityAllowed(cityId))
+            throw new InvalidTransactionException(Dictionary.InvalidCityId);
+    }
+
+    public async Task<List<AwqatSalahModel>> DailyAwqatSalah(int cityId)
+    {
+        await EnsureCityAllowed(cityId);
+
+        // Önce aylık kayıttan türet: ek bellek ve yukarı akış isteği gerekmez.
+        if (_prayerTimeSettings.DeriveDailyAndWeeklyFromMonthly)
+        {
+            var derived = PrayerTimeWindow.Derive(await GetMonthly(cityId), DateTimeHelper.TurkeyToday(), 1);
+            if (derived is not null)
+                return derived;
+        }
+
+        return await _cacheService.GetOrCreateAsync("AwqatSalah.Daily." + cityId,
+            async () => await _awqatSalahApiService.CallService<List<AwqatSalahModel>>("/api/PrayerTime/Daily/" + cityId,
+            MethodOption.Get, null, new CancellationToken()),
+        DateTimeHelper.EndOfTurkeyDay());
+    }
+
     public async Task<List<AwqatSalahModel>> MonthlyAwqatSalah(int cityId)
+    {
+        await EnsureCityAllowed(cityId);
+        return await GetMonthly(cityId);
+    }
+
+    private async Task<List<AwqatSalahModel>?> GetMonthly(int cityId)
     {
         var cached = await _cacheService.GetOrCreateAsync("AwqatSalah.Monthly." + cityId,
             async () =>
@@ -56,14 +86,13 @@ public class AwqatSalahService : IAwqatSalahService
     /// </summary>
     private static List<AwqatSalahModel> FromYesterday(List<AwqatSalahModel> days)
     {
-        var from = DateTimeHelper.TurkeyToday().AddDays(-1);
-        return days.Where(d =>
-            !DateTime.TryParse(d.GregorianDateShortIso8601, CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
-            || date.Date >= from).ToList();
+        return PrayerTimeWindow.From(days, DateTimeHelper.TurkeyToday().AddDays(-1));
     }
 
     public async Task<List<AwqatSalahModel>> YearlyAwqatSalah(DateRangeFilter dateRange)
     {
+        await EnsureCityAllowed(dateRange.CityId);
+
         if (dateRange.StartDate > dateRange.EndDate)
             throw new InvalidTransactionException(Dictionary.StartDateNotAvailable);
 
@@ -86,22 +115,31 @@ public class AwqatSalahService : IAwqatSalahService
                    MethodOption.Post, filter, new CancellationToken()),
         expires);
 
-
         return result;
     }
 
     public async Task<List<AwqatSalahModel>> WeeklyAwqatSalah(int cityId)
     {
-        var result = await _cacheService.GetOrCreateAsync("AwqatSalah.Weekly." + cityId,
+        await EnsureCityAllowed(cityId);
+
+        // Bugünden başlayan 7 gün, aylık kayıttan türetilir; gün eksikse yukarı akışa gidilir.
+        if (_prayerTimeSettings.DeriveDailyAndWeeklyFromMonthly)
+        {
+            var derived = PrayerTimeWindow.Derive(await GetMonthly(cityId), DateTimeHelper.TurkeyToday(), 7);
+            if (derived is not null)
+                return derived;
+        }
+
+        return await _cacheService.GetOrCreateAsync("AwqatSalah.Weekly." + cityId,
              async () => await _awqatSalahApiService.CallService<List<AwqatSalahModel>>("/api/PrayerTime/Weekly/" + cityId,
              MethodOption.Get, null, new CancellationToken()),
         DateTimeHelper.EndOfTurkeyDay());
-
-
-        return result;
     }
+
     public async Task<List<AwqatSalahModel>> RamadanAwqatSalah(int cityId)
     {
+        await EnsureCityAllowed(cityId);
+
         var result = await _cacheService.GetOrCreateAsync("AwqatSalah.Ramadan." + cityId,
              async () => await _awqatSalahApiService.CallService<List<AwqatSalahModel>>("/api/PrayerTime/Ramadan/" + cityId,
              MethodOption.Get, null, new CancellationToken()));
@@ -111,11 +149,12 @@ public class AwqatSalahService : IAwqatSalahService
 
     public async Task<EidAwqatSalahModel> EidAwqatSalah(int cityId)
     {
+        await EnsureCityAllowed(cityId);
+
         var result = await _cacheService.GetOrCreateAsync("AwqatSalah.Eid." + cityId,
              async () => await _awqatSalahApiService.CallService<EidAwqatSalahModel>("/api/PrayerTime/Eid/" + cityId,
              MethodOption.Get, null, new CancellationToken()),
-        DateTimeHelper.EndOfTurkeyDay());
-
+        DateTimeHelper.EndOfTurkeyDay(EidRefreshJitter));
 
         return result;
     }

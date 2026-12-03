@@ -980,4 +980,12 @@
     <value>Tarih aralığı en fazla 366 gün olabilir!</value>
     <comment>Tarih aralığı en fazla 366 gün olabilir!</comment>
   </data>
+  <data name="InvalidCityId" xml:space="preserve">
+    <value>Geçersiz veya erişime kapalı şehir kimliği!</value>
+    <comment>Geçersiz veya erişime kapalı şehir kimliği!</comment>
+  </data>
+  <data name="TooManyRequests" xml:space="preserve">
+    <value>Çok fazla istek gönderildi. Lütfen biraz sonra tekrar deneyin.</value>
+    <comment>Çok fazla istek gönderildi. Lütfen biraz sonra tekrar deneyin.</comment>
+  </data>
 </root>

@@ -2012,5 +2012,23 @@ namespace DiyanetNamazVakti.Api.Core.Globalization {
             }
         }
         
+        /// <summary>
+        ///   Geçersiz veya erişime kapalı şehir kimliği! ifadesine benzer yerelleştirilmiş dizeyi arar.
+        /// </summary>
+        public static string InvalidCityId {
+            get {
+                return ResourceManager.GetString("InvalidCityId", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Çok fazla istek gönderildi. Lütfen biraz sonra tekrar deneyin. ifadesine benzer yerelleştirilmiş dizeyi arar.
+        /// </summary>
+        public static string TooManyRequests {
+            get {
+                return ResourceManager.GetString("TooManyRequests", resourceCulture);
+            }
+        }
+        
     }
 }

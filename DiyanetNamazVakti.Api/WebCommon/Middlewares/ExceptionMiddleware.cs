@@ -5,10 +5,14 @@ namespace DiyanetNamazVakti.Api.WebCommon.Middlewares;
 public class ExceptionMiddleware
 {
     private readonly RequestDelegate _next;
-    public ExceptionMiddleware(RequestDelegate next)
+    private readonly ILogger<ExceptionMiddleware> _logger;
+
+    public ExceptionMiddleware(RequestDelegate next, ILogger<ExceptionMiddleware> logger)
     {
         _next = next;
+        _logger = logger;
     }
+
     public async Task InvokeAsync(HttpContext httpContext)
     {
         try
@@ -17,9 +21,13 @@ public class ExceptionMiddleware
         }
         catch (Exception ex)
         {
+            if (httpContext.Response.HasStarted)
+                throw;
+
             await HandleExceptionAsync(httpContext, ex);
         }
     }
+
     private async Task HandleExceptionAsync(HttpContext context, Exception ex)
     {
         HttpStatusCode statusCode;
@@ -27,7 +35,19 @@ public class ExceptionMiddleware
 
         var exceptionType = ex.GetType();
 
-        if (exceptionType == typeof(ValidationException))
+        if (ex is CacheTypeMismatchException)
+        {
+            // Programlama hatası: ayrıntı (önbellek anahtarı, tür adları) istemciye gösterilmez.
+            statusCode = HttpStatusCode.InternalServerError;
+            message = Dictionary.SomethingWentWrong;
+            _logger.LogError(ex, "Önbellek tür uyuşmazlığı.");
+        }
+        else if (ex is BaseApplicationException)
+        {
+            // İş kuralı ihlali (örn. geçersiz tarih aralığı, geçersiz şehir): mesaj kullanıcıya gösterilir.
+            statusCode = HttpStatusCode.BadRequest;
+        }
+        else if (exceptionType == typeof(ValidationException))
         {
             statusCode = HttpStatusCode.NotAcceptable;
         }
@@ -47,6 +67,7 @@ public class ExceptionMiddleware
         {
             statusCode = HttpStatusCode.BadRequest;
             message = Dictionary.SomethingWentWrong;
+            _logger.LogError(ex, "İşlenmeyen hata: {Method} {Path}", context.Request.Method, context.Request.Path);
         }
         context.Response.ContentType = "application/json";
         context.Response.StatusCode = (int)statusCode;

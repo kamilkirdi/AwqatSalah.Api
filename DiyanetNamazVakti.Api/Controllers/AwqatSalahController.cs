@@ -1,11 +1,12 @@
 ﻿using DiyanetNamazVakti.Api.Service.Interfaces;
+using DiyanetNamazVakti.Api.WebCommon.Security;
 using Microsoft.AspNetCore.Mvc;
 
 namespace DiyanetNamazVakti.Api.Controllers;
 
+// Hız sınırı: RateLimitSettings (Program.cs'te UseConfiguredRateLimiter). Varsayılan kategori "Read"; pahalı uçlar "Heavy" işaretlidir.
 [Route("api/[controller]")]
 [ApiController]
-//[EnableRateLimiting(nameof(RateLimitConstants.DefaultRateLimit))]
 public class AwqatSalahController : ControllerBase
 {
     private readonly IAwqatSalahService _awqatSalahService;
@@ -34,6 +35,7 @@ public class AwqatSalahController : ControllerBase
     }
 
     [HttpPost("Yearly")]
+    [RateLimitCategory(RateLimitCategory.Heavy)]
     public async Task<ActionResult<IResult>> AwqatSalahDateRange([FromBody] DateRangeFilter filter)
     {
         return new SuccessDataResult<List<AwqatSalahModel>>(await _awqatSalahService.YearlyAwqatSalah(filter));

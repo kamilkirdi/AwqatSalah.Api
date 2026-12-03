@@ -7,22 +7,31 @@ namespace DiyanetNamazVakti.Api.Core.Caching;
 /// RAM önbellekleme işlemlerini yapan sınıf.
 /// <list type="bullet">
 /// <item>Aynı anahtar için eşzamanlı istekler tek bir üretici çağrısını paylaşır (yukarı akış kotası korunur).</item>
-/// <item>Üretici null dönerse sonuç saklanmaz; yalnızca kısa süre "yok" olarak hatırlanır (negatif önbellek).</item>
+/// <item>Üretici null dönerse sonuç saklanmaz; yalnızca kısa süre "yok" olarak hatırlanır (negatif önbellek).
+/// "Yok" işaretleri gerçek kayıtların kapasitesinden ayrı, küçük ve sınırlı bir önbellekte tutulur:
+/// çok sayıda farklı geçersiz anahtar sorgulanması gerçek kayıtları dışarı itemez.</item>
 /// <item>Anahtar listesi eşzamanlı erişime uygundur; bir kaydın gecikmiş silinme bildirimi aynı anahtarın yeni kaydını listeden düşüremez.</item>
 /// <item>Her kayıt 1 birim boyutundadır; toplam kayıt sayısı <see cref="ICacheSettings.MaxEntries"/> ile sınırlıdır.</item>
 /// <item><see cref="Clear"/> sırasında devam eden üretimlerin sonuçları önbelleğe alınmaz.</item>
 /// </list>
 /// </summary>
-public class MemoryCacheService : ICacheService
+public class MemoryCacheService : ICacheService, IDisposable
 {
     /// <summary>Bayat değer yenilenemediğinde, yeniden denemeden önce beklenecek süre için anahtar eki.</summary>
     private const string RefreshBackoffSuffix = "|refresh-backoff";
+
+    /// <summary>"Yok" işaretleri için en az bu kadar kayıt yeri ayrılır.</summary>
+    private const int MinNegativeEntries = 1000;
+
+    /// <summary>"Yok" işaretlerinin kapasitesi, gerçek kayıt kapasitesinin bu oranı kadardır.</summary>
+    private const int NegativeCapacityDivisor = 10;
 
     /// <summary>Negatif önbellek kayıtlarının değeri: "yukarı akıştan sonuç alınamadı".</summary>
     private static readonly object NegativeMarker = new();
 
     private readonly ICacheSettings _cacheSettings;
     private readonly IMemoryCache _cache;
+    private readonly MemoryCache _negativeCache;
     private readonly ILogger<MemoryCacheService> _logger;
 
     // Değer: kaydı ekleyen Set çağrısına özgü işaret. Silinme bildirimi yalnızca kendi işaretini listeden düşürür.
@@ -35,6 +44,12 @@ public class MemoryCacheService : ICacheService
         _cache = cache;
         _cacheSettings = cacheSettings;
         _logger = logger;
+
+        var maxEntries = CacheSettings.ResolveMaxEntries(cacheSettings.MaxEntries);
+        _negativeCache = new MemoryCache(new MemoryCacheOptions
+        {
+            SizeLimit = Math.Max(MinNegativeEntries, maxEntries / NegativeCapacityDivisor)
+        });
     }
 
     private enum LookupState { Miss, Hit, Negative, Stale }
@@ -90,12 +105,12 @@ public class MemoryCacheService : ICacheService
         {
             // Yenileme başarısız: bayat değeri sunmaya devam et, ama her istekte yukarı akışa gitme.
             if (negativeSeconds > 0)
-                StoreUntracked(key + RefreshBackoffSuffix, NegativeMarker, DateTime.Now.AddSeconds(negativeSeconds));
+                StoreNegative(key + RefreshBackoffSuffix, negativeSeconds, generation);
             return current;
         }
 
         if (negativeSeconds > 0)
-            Store(key, NegativeMarker, DateTime.Now.AddSeconds(negativeSeconds), CacheItemPriority.Normal, generation);
+            StoreNegative(key, negativeSeconds, generation);
 
         return null;
     }
@@ -104,10 +119,7 @@ public class MemoryCacheService : ICacheService
     {
         value = null;
         if (!_cache.TryGetValue(key, out var entry))
-            return LookupState.Miss;
-
-        if (ReferenceEquals(entry, NegativeMarker))
-            return LookupState.Negative;
+            return _negativeCache.TryGetValue(key, out _) ? LookupState.Negative : LookupState.Miss;
 
         if (entry is not T typed)
             throw TypeMismatch(key, typeof(T), entry?.GetType() ?? typeof(object));
@@ -116,20 +128,23 @@ public class MemoryCacheService : ICacheService
         if (isStale is not null && isStale(typed))
         {
             // Yenileme yakın zamanda başarısız olduysa bayat değeri sun.
-            return _cache.TryGetValue(key + RefreshBackoffSuffix, out _) ? LookupState.Hit : LookupState.Stale;
+            return _negativeCache.TryGetValue(key + RefreshBackoffSuffix, out _) ? LookupState.Hit : LookupState.Stale;
         }
 
         return LookupState.Hit;
     }
 
-    private static InvalidOperationException TypeMismatch(string key, Type requested, Type actual)
+    private CacheTypeMismatchException TypeMismatch(string key, Type requested, Type actual)
     {
-        return new InvalidOperationException($"'{key}' anahtarı {actual.Name} türünde saklanıyor, {requested.Name} olarak istendi.");
+        // İç ayrıntı (anahtar, tür adları) yalnızca loga yazılır; istemciye gösterilmez.
+        var message = $"'{key}' anahtarı {actual.Name} türünde saklanıyor, {requested.Name} olarak istendi.";
+        _logger.LogError("Önbellek tür uyuşmazlığı: {Message}", message);
+        return new CacheTypeMismatchException(message);
     }
 
     public bool Any(string key)
     {
-        return _cache.TryGetValue(key, out var entry) && !ReferenceEquals(entry, NegativeMarker);
+        return _cache.TryGetValue(key, out _);
     }
 
     public T Get<T>(string key)
@@ -151,6 +166,8 @@ public class MemoryCacheService : ICacheService
     public void Remove(string key)
     {
         _cache.Remove(key);
+        _negativeCache.Remove(key);
+        _negativeCache.Remove(key + RefreshBackoffSuffix);
         _cacheKeys.TryRemove(key, out _);
     }
 
@@ -163,6 +180,8 @@ public class MemoryCacheService : ICacheService
         {
             Remove(key);
         }
+
+        _negativeCache.Clear();
     }
 
     public void StartsWithClear(string prefix)
@@ -171,6 +190,11 @@ public class MemoryCacheService : ICacheService
         {
             Remove(key);
         }
+
+        foreach (var key in _negativeCache.Keys.OfType<string>().Where(k => k.StartsWith(prefix, StringComparison.Ordinal)).ToList())
+        {
+            _negativeCache.Remove(key);
+        }
     }
 
     public List<string> GetAllKeys()
@@ -178,10 +202,19 @@ public class MemoryCacheService : ICacheService
         return _cacheKeys.Keys.ToList();
     }
 
+    public void Dispose()
+    {
+        _negativeCache.Dispose();
+        GC.SuppressFinalize(this);
+    }
+
     private void Store(string key, object value, DateTime expires, CacheItemPriority priority, long generation)
     {
         if (generation != Volatile.Read(ref _generation))
             return;
+
+        // Gerçek değer geldi: varsa eski "yok" işaretini kaldır.
+        _negativeCache.Remove(key);
 
         var marker = new object();
         var options = new MemoryCacheEntryOptions
@@ -208,9 +241,19 @@ public class MemoryCacheService : ICacheService
             _cacheKeys.TryRemove(new KeyValuePair<string, object>(key, marker));
     }
 
-    /// <summary>Anahtar listesine girmeyen, kısa ömürlü iç kayıt.</summary>
-    private void StoreUntracked(string key, object value, DateTime expires)
+    /// <summary>
+    /// "Yukarı akıştan sonuç alınamadı" işaretini kısa süreliğine saklar. Gerçek kayıtlardan ayrı bir önbellekte durur,
+    /// anahtar listesine girmez ve kapasitesi sınırlıdır; dolduğunda yeni işaret kabul edilmez (gerçek kayıtlara dokunulmaz).
+    /// </summary>
+    private void StoreNegative(string key, int seconds, long generation)
     {
-        _cache.Set(key, value, new MemoryCacheEntryOptions { AbsoluteExpiration = expires, Size = 1 });
+        if (generation != Volatile.Read(ref _generation))
+            return;
+
+        _negativeCache.Set(key, NegativeMarker, new MemoryCacheEntryOptions
+        {
+            AbsoluteExpirationRelativeToNow = TimeSpan.FromSeconds(seconds),
+            Size = 1
+        });
     }
 }
