@@ -15,13 +15,11 @@ public class DailyContentService : IDailyContentService
 
     public async Task<DailyContentModel> DailyContent()
     {
-        var result = await _cacheService.GetOrCreateAsync(MethodBase.GetCurrentMethod()!.DeclaringType!.FullName!,
+        var result = await _cacheService.GetOrCreateAsync("AwqatSalah.DailyContent",
             async () => await _awqatSalahApiService.CallService<DailyContentModel>("/api/DailyContent",
             MethodOption.Get, null, new CancellationToken()),
-        DateTime.Now.ResetTimeToEndOfDay());
+        DateTimeHelper.EndOfTurkeyDay());
 
-        if (result is null)
-            _cacheService.Remove(MethodBase.GetCurrentMethod()!.DeclaringType!.FullName!);
 
         return result;
     }

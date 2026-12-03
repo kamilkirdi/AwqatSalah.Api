@@ -20,7 +20,7 @@ public class IslamicReligiousDaysController : ControllerBase
     [HttpGet("ByDay")]
     public async Task<ActionResult<IResult>> ByDay(DateTime? date)
     {
-        return new SuccessDataResult<List<IslamicReligiousDayModel>>(await _islamicReligiousDayService.ByDay(date ?? DateTime.Today));
+        return new SuccessDataResult<List<IslamicReligiousDayModel>>(await _islamicReligiousDayService.ByDay(date ?? DateTimeHelper.TurkeyToday()));
     }
 
     /// <summary>

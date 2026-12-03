@@ -976,4 +976,8 @@
   <data name="Yearly" xml:space="preserve">
     <value>Yıllık</value>
   </data>
+  <data name="DateRangeTooLong" xml:space="preserve">
+    <value>Tarih aralığı en fazla 366 gün olabilir!</value>
+    <comment>Tarih aralığı en fazla 366 gün olabilir!</comment>
+  </data>
 </root>

@@ -2,6 +2,43 @@ namespace DiyanetNamazVakti.Api.Core.Heplers;
 
 public static class DateTimeHelper
 {
+    private static readonly TimeZoneInfo TurkeyTimeZone = FindTurkeyTimeZone();
+
+    private static TimeZoneInfo FindTurkeyTimeZone()
+    {
+        foreach (var id in new[] { "Europe/Istanbul", "Turkey Standard Time" })
+        {
+            try { return TimeZoneInfo.FindSystemTimeZoneById(id); }
+            catch (TimeZoneNotFoundException) { }
+            catch (InvalidTimeZoneException) { }
+        }
+
+        return TimeZoneInfo.CreateCustomTimeZone("TR", TimeSpan.FromHours(3), "Turkey", "Turkey");
+    }
+
+    /// <summary>Türkiye saatiyle şu an (sunucu saat diliminden bağımsız).</summary>
+    public static DateTime TurkeyNow()
+    {
+        return TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, TurkeyTimeZone).DateTime;
+    }
+
+    /// <summary>Türkiye saatiyle bugünün tarihi (saat kısmı 00:00).</summary>
+    public static DateTime TurkeyToday()
+    {
+        return TurkeyNow().Date;
+    }
+
+    /// <summary>
+    /// Türkiye saatiyle bugünün bittiği anı, sunucunun yerel saatine çevrilmiş olarak döner.
+    /// Önbellek ömrü için kullanılır; böylece sunucu UTC olsa bile günlük veri Türkiye gece yarısında yenilenir.
+    /// </summary>
+    public static DateTime EndOfTurkeyDay()
+    {
+        var endLocal = TurkeyToday().AddDays(1);
+        var offset = TurkeyTimeZone.GetUtcOffset(endLocal);
+        return new DateTimeOffset(endLocal, offset).LocalDateTime;
+    }
+
     public static DateTime FirstOfCurrentYear(this DateTime dateTime)
     {
         return new DateTime(DateTime.Now.Year, 1, 1, 0, 0, 0, 0);

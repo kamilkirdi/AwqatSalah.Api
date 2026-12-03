@@ -2003,5 +2003,14 @@ namespace DiyanetNamazVakti.Api.Core.Globalization {
             }
         }
         
+        /// <summary>
+        ///   Tarih aralığı en fazla 366 gün olabilir! ifadesine benzer yerelleştirilmiş dizeyi arar.
+        /// </summary>
+        public static string DateRangeTooLong {
+            get {
+                return ResourceManager.GetString("DateRangeTooLong", resourceCulture);
+            }
+        }
+        
     }
 }

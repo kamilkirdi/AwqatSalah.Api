@@ -21,7 +21,11 @@ builder.Services.AddSingleton<IMyApiClientSettings>(sp => sp.GetRequiredService<
 // CacheSettings
 builder.Services.Configure<CacheSettings>(builder.Configuration.GetSection(nameof(CacheSettings)));
 builder.Services.AddSingleton<ICacheSettings>(sp => sp.GetRequiredService<IOptions<CacheSettings>>().Value);
-builder.Services.AddSingleton<IMemoryCache, MemoryCache>();
+builder.Services.AddMemoryCache(options =>
+{
+    var maxEntries = builder.Configuration.GetSection(nameof(CacheSettings)).Get<CacheSettings>()?.MaxEntries ?? 0;
+    options.SizeLimit = maxEntries > 0 ? maxEntries : 200000;
+});
 builder.Services.AddSingleton<ICacheService, MemoryCacheService>();
 
 //Api Call Service Dependence

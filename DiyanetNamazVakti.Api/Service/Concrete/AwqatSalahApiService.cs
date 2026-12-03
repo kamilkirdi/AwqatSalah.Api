@@ -1,4 +1,5 @@
-﻿using static System.Net.Mime.MediaTypeNames;
+using static System.Net.Mime.MediaTypeNames;
+using System.Net;
 using System.Net.Http.Headers;
 using DiyanetNamazVakti.Api.Service.Interfaces;
 
@@ -26,15 +27,28 @@ public class AwqatSalahApiService : IAwqatSalahConnectService
 
         var request = string.Format(path);
 
-        await AddToken(cancellationToken);
-
         HttpResponseMessage result;
-        if (method == MethodOption.Get)
-            result = await _client.GetAsync(request, cancellationToken: cancellationToken);
-        else
+        for (var attempt = 0; ; attempt++)
         {
-            var postModel = new StringContent(JsonSerializer.Serialize(model), Encoding.UTF8, Application.Json);
-            result = await _client.PostAsync(request, postModel, cancellationToken: cancellationToken);
+            var token = await AddToken(cancellationToken);
+
+            if (method == MethodOption.Get)
+                result = await _client.GetAsync(request, cancellationToken: cancellationToken);
+            else
+            {
+                var postModel = new StringContent(JsonSerializer.Serialize(model), Encoding.UTF8, Application.Json);
+                result = await _client.PostAsync(request, postModel, cancellationToken: cancellationToken);
+            }
+
+            // Token sunucu tarafında geçersiz kılınmış olabilir: önbellekteki token'ı atıp bir kez yeniden dene.
+            if (result.StatusCode == HttpStatusCode.Unauthorized && attempt == 0)
+            {
+                InvalidateToken(token);
+                result.Dispose();
+                continue;
+            }
+
+            break;
         }
 
         if (result.IsSuccessStatusCode)
@@ -45,9 +59,27 @@ public class AwqatSalahApiService : IAwqatSalahConnectService
         return null;
     }
 
-    private async Task AddToken(CancellationToken cancellationToken)
+    /// <summary>
+    /// Verilen token hâlâ önbellekteki token ise siler ve istemci başlığını temizler.
+    /// Başka bir istek token'ı bu arada yenilediyse yenisine dokunmaz.
+    /// </summary>
+    private void InvalidateToken(TokenWithExpireModel token)
     {
-        var token = await _cacheService.GetOrCreateAsync(nameof(CacheNameConstants.TokenCacheName), async () => await AwqatSalahLogin(cancellationToken), DateTime.Now.AddMinutes(_tokenLifeTimeMinutes));
+        RemoveTokenIfSame(token);
+        _client.DefaultRequestHeaders.Authorization = null;
+    }
+
+    private void RemoveTokenIfSame(TokenWithExpireModel token)
+    {
+        if (ReferenceEquals(_cacheService.Get<TokenWithExpireModel>(CacheNameConstants.TokenCacheName), token))
+            _cacheService.Remove(CacheNameConstants.TokenCacheName);
+    }
+
+    private async Task<TokenWithExpireModel> AddToken(CancellationToken cancellationToken)
+    {
+        // keepOnCompaction: token, önbellek kapasitesi dolduğunda gereksiz yeniden girişe yol açmasın.
+        var token = await _cacheService.GetOrCreateAsync(CacheNameConstants.TokenCacheName, async () => await AwqatSalahLogin(cancellationToken),
+            DateTime.Now.AddMinutes(_tokenLifeTimeMinutes), keepOnCompaction: true);
 
         if (!_client.DefaultRequestHeaders.Contains("Authorization"))
         {
@@ -58,18 +90,24 @@ public class AwqatSalahApiService : IAwqatSalahConnectService
         {
             if ((DateTime.Now - token.ExpireTime).TotalMinutes < _awqatSalahSettings.RefreshTokenLifetimeMinutes)
             {
-                _cacheService.Remove(CacheNameConstants.TokenCacheName);
+                var expiredToken = token;
+                // Başka bir istek token'ı zaten yenilediyse onun yeni token'ını silme.
+                RemoveTokenIfSame(expiredToken);
                 token = await _cacheService.GetOrCreateAsync(CacheNameConstants.TokenCacheName,
-                    async () => await AwqatSalahRefreshToken(token.RefreshToken, cancellationToken), DateTime.Now.AddMinutes(_tokenLifeTimeMinutes));
+                    async () => await AwqatSalahRefreshToken(expiredToken.RefreshToken, cancellationToken),
+                    DateTime.Now.AddMinutes(_tokenLifeTimeMinutes), keepOnCompaction: true);
 
                 _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token.AccessToken);
             }
             else
             {
-                _cacheService.Remove(CacheNameConstants.TokenCacheName);
-                await AddToken(cancellationToken);
+                RemoveTokenIfSame(token);
+                _client.DefaultRequestHeaders.Authorization = null;
+                return await AddToken(cancellationToken);
             }
         }
+
+        return token;
     }
 
     private async Task<TokenWithExpireModel> AwqatSalahLogin(CancellationToken cancellationToken)

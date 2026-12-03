@@ -15,30 +15,26 @@ public class IslamicReligiousDayService : IIslamicReligiousDayService
 
     public async Task<List<IslamicReligiousDayModel>> ByDay(DateTime date)
     {
-        var cacheKey = typeof(IslamicReligiousDayService).FullName + ".ByDay." + date.ToString("yyyy-MM-dd");
+        var cacheKey = "AwqatSalah.IslamicReligiousDays.ByDay." + date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         var result = await _cacheService.GetOrCreateAsync(cacheKey,
             async () => await _awqatSalahApiService.CallService<List<IslamicReligiousDayModel>>(
-                "/api/IslamicReligiousDays/ByDay?date=" + date.ToString("yyyy-MM-dd"),
+                "/api/IslamicReligiousDays/ByDay?date=" + date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
                 MethodOption.Get, null, new CancellationToken()),
-            DateTime.Now.ResetTimeToEndOfDay());
+            DateTimeHelper.EndOfTurkeyDay());
 
-        if (result is null)
-            _cacheService.Remove(cacheKey);
 
         return result;
     }
 
     public async Task<List<IslamicReligiousDayModel>> ByYear(int year)
     {
-        var cacheKey = typeof(IslamicReligiousDayService).FullName + ".ByYear." + year;
+        var cacheKey = "AwqatSalah.IslamicReligiousDays.ByYear." + year;
         var result = await _cacheService.GetOrCreateAsync(cacheKey,
             async () => await _awqatSalahApiService.CallService<List<IslamicReligiousDayModel>>(
                 "/api/IslamicReligiousDays/ByYear?year=" + year,
                 MethodOption.Get, null, new CancellationToken()),
-            DateTime.Now.ResetTimeToEndOfDay());
+            DateTimeHelper.EndOfTurkeyDay());
 
-        if (result is null)
-            _cacheService.Remove(cacheKey);
 
         return result;
     }

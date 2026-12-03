@@ -24,7 +24,7 @@ public class SignLanguageKhutbahsController : ControllerBase
     [HttpGet("ByDate")]
     public async Task<ActionResult<IResult>> ByDate(DateTime? date)
     {
-        var khutbah = await _signLanguageKhutbahService.ByDate(date ?? DateTime.Today);
+        var khutbah = await _signLanguageKhutbahService.ByDate(date ?? DateTimeHelper.TurkeyToday());
 
         if (khutbah is null)
             return new Result(false, "Kayıt bulunamadı.");

@@ -19,7 +19,7 @@ public class PlaceService : IPlaceService
     /// <returns></returns>
     public async Task<List<IdCodeName<int>>> GetCountries()
     {
-        return await _cacheService.GetOrCreateAsync(MethodBase.GetCurrentMethod()!.DeclaringType!.FullName!,
+        return await _cacheService.GetOrCreateAsync("Place.Countries",
             async () => await _awqatSalahApiService.CallService<List<IdCodeName<int>>>("/api/Place/Countries", MethodOption.Get, null, new CancellationToken()));
     }
 
@@ -30,7 +30,7 @@ public class PlaceService : IPlaceService
     /// <returns></returns>
     public async Task<List<CountryModel>> GetCountriesV2()
     {
-        return await _cacheService.GetOrCreateAsync(MethodBase.GetCurrentMethod()!.DeclaringType!.FullName!,
+        return await _cacheService.GetOrCreateAsync("Place.V2.Countries",
             async () => await _awqatSalahApiService.CallService<List<CountryModel>>("/api/v2/Place/Countries", MethodOption.Get, null, new CancellationToken()));
     }
 
@@ -40,7 +40,7 @@ public class PlaceService : IPlaceService
     /// <returns></returns>
     public async Task<List<IdCodeName<int>>> GetStates()
     {
-        return await _cacheService.GetOrCreateAsync(MethodBase.GetCurrentMethod()!.DeclaringType!.FullName!,
+        return await _cacheService.GetOrCreateAsync("Place.States",
            async () => await _awqatSalahApiService.CallService<List<IdCodeName<int>>>("/api/Place/States", MethodOption.Get, null, new CancellationToken()));
     }
 
@@ -50,7 +50,7 @@ public class PlaceService : IPlaceService
     /// <returns></returns>
     public async Task<List<StateWithParentModel>> GetStatesV2()
     {
-        return await _cacheService.GetOrCreateAsync(MethodBase.GetCurrentMethod()!.DeclaringType!.FullName!,
+        return await _cacheService.GetOrCreateAsync("Place.V2.States",
            async () => await _awqatSalahApiService.CallService<List<StateWithParentModel>>("/api/v2/Place/States", MethodOption.Get, null, new CancellationToken()));
     }
 
@@ -60,7 +60,7 @@ public class PlaceService : IPlaceService
     /// <returns></returns>
     public async Task<List<IdCodeName<int>>> GetCities()
     {
-        return await _cacheService.GetOrCreateAsync(MethodBase.GetCurrentMethod()!.DeclaringType!.FullName!,
+        return await _cacheService.GetOrCreateAsync("Place.Cities",
             async () => await _awqatSalahApiService.CallService<List<IdCodeName<int>>>("/api/Place/Cities", MethodOption.Get, null, new CancellationToken()));
     }
 
@@ -70,7 +70,7 @@ public class PlaceService : IPlaceService
     /// <returns></returns>
     public async Task<List<CityWithParentsModel>> GetCitiesV2()
     {
-        return await _cacheService.GetOrCreateAsync(MethodBase.GetCurrentMethod()!.DeclaringType!.FullName!,
+        return await _cacheService.GetOrCreateAsync("Place.V2.Cities",
             async () => await _awqatSalahApiService.CallService<List<CityWithParentsModel>>("api/v2/Place/Cities", MethodOption.Get, null, new CancellationToken()));
     }
 
@@ -81,7 +81,7 @@ public class PlaceService : IPlaceService
     /// <returns></returns>
     public async Task<List<IdCodeName<int>>> GetStatesByCountry(int countryId)
     {
-        return await _cacheService.GetOrCreateAsync(MethodBase.GetCurrentMethod()!.DeclaringType!.FullName! + "." + countryId,
+        return await _cacheService.GetOrCreateAsync("Place.States.ByCountry." + countryId,
             async () => await _awqatSalahApiService.CallService<List<IdCodeName<int>>>($"/api/Place/States/{countryId}", MethodOption.Get, null, new CancellationToken()));
     }
 
@@ -92,7 +92,7 @@ public class PlaceService : IPlaceService
     /// <returns></returns>
     public async Task<List<StateWithParentModel>> GetStatesByCountryV2(int countryId)
     {
-        return await _cacheService.GetOrCreateAsync(MethodBase.GetCurrentMethod()!.DeclaringType!.FullName! + "." + countryId,
+        return await _cacheService.GetOrCreateAsync("Place.V2.States.ByCountry." + countryId,
             async () => await _awqatSalahApiService.CallService<List<StateWithParentModel>>($"/api/v2/Place/States/{countryId}", MethodOption.Get, null, new CancellationToken()));
     }
 
@@ -103,7 +103,7 @@ public class PlaceService : IPlaceService
     /// <returns></returns>
     public async Task<List<IdCodeName<int>>> GetCitiesByState(int stateId)
     {
-        return await _cacheService.GetOrCreateAsync(MethodBase.GetCurrentMethod()!.DeclaringType!.FullName! + "." + stateId,
+        return await _cacheService.GetOrCreateAsync("Place.Cities.ByState." + stateId,
             async () => await _awqatSalahApiService.CallService<List<IdCodeName<int>>>($"/api/Place/Cities/{stateId}", MethodOption.Get, null, new CancellationToken()));
     }
 
@@ -114,7 +114,7 @@ public class PlaceService : IPlaceService
     /// <returns></returns>
     public async Task<List<CityWithParentsModel>> GetCitiesByStateV2(int stateId)
     {
-        return await _cacheService.GetOrCreateAsync(MethodBase.GetCurrentMethod()!.DeclaringType!.FullName! + "." + stateId,
+        return await _cacheService.GetOrCreateAsync("Place.V2.Cities.ByState." + stateId,
             async () => await _awqatSalahApiService.CallService<List<CityWithParentsModel>>($"/api/v2/Place/Cities/{stateId}", MethodOption.Get, null, new CancellationToken()));
     }
 
@@ -125,13 +125,13 @@ public class PlaceService : IPlaceService
     /// <returns></returns>
     public async Task<CityDetailModel> GetCity(int cityId)
     {
-        return await _cacheService.GetOrCreateAsync(MethodBase.GetCurrentMethod()!.DeclaringType!.FullName! + "." + cityId,
+        return await _cacheService.GetOrCreateAsync("Place.City." + cityId,
             async () => await _awqatSalahApiService.CallService<CityDetailModel>($"/api/Place/CityDetail/{cityId}", MethodOption.Get, null, new CancellationToken()));
     }
 
     private async Task<List<CityModel>> GetAllCities()
     {
-        return await _cacheService.GetOrCreateAsync(MethodBase.GetCurrentMethod()!.DeclaringType!.FullName!,
+        return await _cacheService.GetOrCreateAsync("Place.AllCities",
             async () => await _awqatSalahApiService.CallService<List<CityModel>>($"/api/Place/Cities", MethodOption.Get, null, new CancellationToken()));
     }
 }

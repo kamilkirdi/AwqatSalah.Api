@@ -15,15 +15,13 @@ public class SignLanguageKhutbahService : ISignLanguageKhutbahService
 
     public async Task<SignLanguageKhutbahModel> ByDate(DateTime date)
     {
-        var cacheKey = typeof(SignLanguageKhutbahService).FullName + ".ByDate." + date.ToString("yyyy-MM-dd");
+        var cacheKey = "AwqatSalah.SignLanguageKhutbahs.ByDate." + date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         var result = await _cacheService.GetOrCreateAsync(cacheKey,
             async () => await _awqatSalahApiService.CallService<SignLanguageKhutbahModel>(
-                "/api/SignLanguageKhutbahs/ByDate?date=" + date.ToString("yyyy-MM-dd"),
+                "/api/SignLanguageKhutbahs/ByDate?date=" + date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
                 MethodOption.Get, null, new CancellationToken()),
-            DateTime.Now.ResetTimeToEndOfDay());
+            DateTimeHelper.EndOfTurkeyDay());
 
-        if (result is null)
-            _cacheService.Remove(cacheKey);
 
         return result;
     }
