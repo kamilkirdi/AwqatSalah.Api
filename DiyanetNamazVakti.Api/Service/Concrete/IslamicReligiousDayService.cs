@@ -15,19 +15,17 @@ public class IslamicReligiousDayService : IIslamicReligiousDayService
 
     public async Task<List<IslamicReligiousDayModel>> ByDay(DateTime date)
     {
-        var cacheKey = "AwqatSalah.IslamicReligiousDays.ByDay." + date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-        var result = await _cacheService.GetOrCreateAsync(cacheKey,
-            async () => await _awqatSalahApiService.CallService<List<IslamicReligiousDayModel>>(
-                "/api/IslamicReligiousDays/ByDay?date=" + date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
-                MethodOption.Get, null, new CancellationToken()),
-            DateTimeHelper.EndOfTurkeyDay());
-
-
-        return result;
+        // Yıllık listeden türetilir: farklı tarihler için Diyanet ByDay kotası tüketilmez.
+        var yearly = await ByYear(date.Year);
+        return yearly?.Where(x => x.GregorianDate.Date == date.Date).ToList() ?? new List<IslamicReligiousDayModel>();
     }
 
     public async Task<List<IslamicReligiousDayModel>> ByYear(int year)
     {
+        var currentYear = DateTimeHelper.TurkeyToday().Year;
+        if (year < currentYear - 1 || year > currentYear + 1)
+            throw new InvalidTransactionException(Dictionary.StartDateNotAvailable);
+
         var cacheKey = "AwqatSalah.IslamicReligiousDays.ByYear." + year;
         var result = await _cacheService.GetOrCreateAsync(cacheKey,
             async () => await _awqatSalahApiService.CallService<List<IslamicReligiousDayModel>>(

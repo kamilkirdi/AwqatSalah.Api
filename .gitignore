@@ -362,3 +362,7 @@ MigrationBackup/
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
 /README.md
+
+# Yerel araç manifesti ve Serilog dosya çıktıları
+dotnet-tools.json
+logs/

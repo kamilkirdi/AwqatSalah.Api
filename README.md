@@ -90,11 +90,12 @@ Anahtarı istemciye verin, `KeyHash` değerini yapılandırmaya yazın.
 ```json
 "RateLimitSettings": {
     "Enabled": true,
-    "ReadPermitLimit": 120, "ReadWindowSeconds": 60,
-    "HeavyPermitLimit": 10, "HeavyWindowSeconds": 60
+    "PartitionByIp": true,
+    "ReadPermitLimit": 30, "ReadWindowSeconds": 60,
+    "HeavyPermitLimit": 3, "HeavyWindowSeconds": 60
 }
 ```
-Doğrulanmış istemci kimliğine, yoksa IP adresine göre kayan pencere uygulanır. `Yearly` ve yönetim uçları "Heavy" kategorisindedir. Aşımda `429` ve `Retry-After` döner. Ters vekil (reverse proxy) arkasındaysanız `ForwardedHeadersSettings` ayarını yapın; aksi halde tüm istemciler tek IP görünür.
+Kayan pencere uygulanır. Doğrulanmış istemci varsa anahtar `client:{id}|ip:{adres}` olur; `PartitionByIp: true` iken aynı istemci kimliğini paylaşan kullanıcılar birbirinin kotasını tüketmez ve tek IP'den toplu çekim engellenir. `PartitionByIp: false` yalnızca istemci kimliğine göre ayırır (önerilmez). `Yearly` ve yönetim uçları "Heavy" kategorisindedir. Aşımda `429` ve `Retry-After` döner. Ters vekil (reverse proxy) arkasındaysanız `ForwardedHeadersSettings` ayarını yapın; aksi halde tüm istemciler tek IP görünür.
 
 #### 4) Şehir/ülke kısıtı ve doğrulama (`PlaceSettings`)
 
@@ -106,14 +107,17 @@ Doğrulanmış istemci kimliğine, yoksa IP adresine göre kayan pencere uygulan
 }
 ```
 - `ValidateCityIds`: Geçersiz `cityId` istekleri Diyanet'e gitmeden `400` ile reddedilir (kota korunur). Liste alınamazsa ve kısıt yoksa istek engellenmez. Listede olmayan geçerli bir kimlik görürseniz `false` yapın.
-- `AllowedCountryIds` / `AllowedCityIds` **isteğe bağlıdır**; boşken her şeye izin verilir. Doldurulursa `Place` uçları da bu kümeye göre filtrelenir ve kapsam dışı şehirler reddedilir (kapsam çözülemezse güvenli tarafta kalınır).
+- `AllowedCountryIds` / `AllowedCityIds` **isteğe bağlıdır**; boşken her şeye izin verilir. Doldurulursa `Place` uçları da bu kümeye göre filtrelenir ve kapsam dışı şehirler reddedilir (kapsam çözülemezse güvenli tarafta kalınır). Örnek: yalnızca Türkiye için `"AllowedCountryIds": [ 2 ]`.
+- `Place/States/{countryId}`, `Place/Cities/{stateId}` ve ilgili V2 uçları, kapsam dışı bir ülke ya da eyalet kimliğinde Diyanet'e gitmeden boş liste döner.
 
 #### 5) Namaz vakti türetme (`PrayerTimeSettings`)
 
 ```json
-"PrayerTimeSettings": { "DeriveDailyAndWeeklyFromMonthly": true }
+"PrayerTimeSettings": { "DeriveDailyAndWeeklyFromMonthly": true, "EnableYearlyEndpoint": false }
 ```
 `Daily` ve `Weekly` yanıtları önbellekteki `Monthly` verisinden üretilir; böylece şehir başına tek upstream isteği yeterli olur. Türetilemezse upstream çağrısına dönülür. Eski davranış için `false` yapın.
+
+`EnableYearlyEndpoint` varsayılan olarak `false`tır: `POST /api/AwqatSalah/Yearly` bu durumda `404` döner ve yalnızca `admin` kapsamlı istemciler çağırabilir. Rastgele tarih aralığı, Diyanet'in 5 istek/endpoint kotasını hızla tüketebildiği için genel erişime açmadan önce bunu bilerek değiştirin.
 
 #### 6) CORS ve proxy (`CorsSettings`, `ForwardedHeadersSettings`)
 
@@ -127,6 +131,23 @@ Doğrulanmış istemci kimliğine, yoksa IP adresine göre kayan pencere uygulan
 #### 7) Önbellek (`CacheSettings`)
 
 `MaxEntries` önbellekteki en fazla kayıt sayısıdır (varsayılan 50000). Bir şehir için aylık veri yaklaşık 30 KB bellek tutar; `Daily`/`Weekly` türetildiği için ek maliyet yoktur. Kaç şehre hizmet vereceğinize göre belleği planlayın (örn. 1000 şehir ≈ 30 MB). Başarısız/boş sonuçlar için ayrı ve sınırlı bir negatif önbellek kullanılır; böylece geçersiz istekler gerçek verileri dışarı itmez.
+
+#### 8) Loglama (`SerilogSettings`)
+
+Serilog varsayılan olarak **kapalıdır**; loglar .NET'in varsayılan sağlayıcısına gider ve seviyeleri `Logging` bölümünden okunur. Açmak isteyenler:
+
+```json
+"SerilogSettings": {
+    "Enabled": false,
+    "Sink": "Seq",
+    "SeqServerUrl": "http://localhost:5341",
+    "FilePath": "logs/awqatsalah-.log"
+}
+```
+- `Enabled: true` ile açılır. Seviye Warning ve üzeridir (Microsoft/System kaynaklı loglar dahil); 4xx yanıtlar Warning, 5xx yanıtlar ve yakalanmamış hatalar Error olarak yazılır.
+- `Sink: "Seq"`: loglar `SeqServerUrl` adresindeki [Seq](https://datalust.co/seq) sunucusuna gider. Yerelde denemek için Seq'i çalıştırıp adresini (`http://localhost:5341`) verin.
+- `Sink: "File"`: loglar `FilePath` dosyasına yazılır. Dosyalar günlük döner ve son 30 gün tutulur. `logs/` klasörünü `.gitignore`'a eklemeyi unutmayın.
+- Başlıklar, istek gövdesi ve API anahtarı loglara **yazılmaz**.
 
 ---------------------------------------------
 
@@ -169,11 +190,13 @@ All settings can be given in `appsettings.json` or as environment variables (`Se
 
 - **`ClientAuthSettings`**: `Mode` is `None` (default) or `ApiKey`. In `ApiKey` mode every request must send `X-Client-Id` and `X-Api-Key`. Keys are stored as **SHA-256 hex hashes**, never in plain text; scopes are `read` and `admin` (`admin` implies `read`). Generate a key with at least 32 random bytes (see the shell snippets in the Turkish section above, or `openssl rand -hex 32`) and put only its hash into `KeyHash`.
 - **`MyApiClientSettings`**: protects admin endpoints (`ClearCache`, `GetCacheNames`, `Quota`). Empty values (or the sample placeholders) keep them **closed**. Clients send `UserName` and `SecretCode` headers; in `ApiKey` mode an `admin` client does not need them. Cache clearing is now `POST` or `DELETE /api/Cache/ClearCache`; the old `GET` still works but is deprecated (sends a `Deprecation` header, logs a warning) and will be removed in the next version.
-- **`RateLimitSettings`**: sliding-window limits per authenticated client (or IP). `Read` and `Heavy` (`Yearly`, admin) categories; `429` with `Retry-After` on excess. Configure `ForwardedHeadersSettings` when behind a reverse proxy.
+- **`RateLimitSettings`**: sliding-window limits keyed by authenticated client **and IP** (`PartitionByIp: true`, default), or by IP alone for anonymous requests. Defaults: 30 read requests / 60 s, 3 heavy requests / 60 s; `429` with `Retry-After` on excess. Configure `ForwardedHeadersSettings` when behind a reverse proxy.
+- **`PrayerTimeSettings:EnableYearlyEndpoint`**: `false` by default. `POST /api/AwqatSalah/Yearly` returns `404` unless enabled or the caller has the `admin` scope, to protect the upstream quota.
 - **`PlaceSettings`**: `ValidateCityIds` rejects unknown `cityId` values before they reach Diyanet (set `false` if a valid ID is missing from the list). `AllowedCountryIds` / `AllowedCityIds` are **optional**; when empty everything is allowed, otherwise Place endpoints are filtered and out-of-scope cities are rejected.
 - **`PrayerTimeSettings`**: `DeriveDailyAndWeeklyFromMonthly` (default `true`) builds `Daily`/`Weekly` from the cached `Monthly`, so one upstream request per city is enough; it falls back to the upstream call if derivation fails.
 - **`CorsSettings`** / **`ForwardedHeadersSettings`**: `AllowedOrigins` (`["*"]`, a list, or empty = CORS off in Production); enable forwarded headers only with explicit `KnownProxies` / `KnownNetworks` (CIDR).
 - **`CacheSettings`**: `MaxEntries` (default 50000). Monthly data for one city is roughly 30 KB, so plan memory by the number of cities you serve (≈ 30 MB per 1000 cities). Failed/empty lookups use a separate bounded negative cache so invalid requests cannot evict real data.
+- **`SerilogSettings`**: Serilog is **off** by default (`Enabled: false`); otherwise logs go to the default .NET provider. When `Enabled: true`, the level is Warning and above (4xx → Warning, 5xx and unhandled exceptions → Error). `Sink` is `"Seq"` (sends to `SeqServerUrl`, default `http://localhost:5341`) or `"File"` (writes to `FilePath`, daily rolling, 30 files kept). Headers, request bodies and API keys are never logged. Add `logs/` to `.gitignore` when using the file sink.
 
 ## License
 MIT

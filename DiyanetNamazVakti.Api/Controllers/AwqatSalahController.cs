@@ -10,10 +10,12 @@ namespace DiyanetNamazVakti.Api.Controllers;
 public class AwqatSalahController : ControllerBase
 {
     private readonly IAwqatSalahService _awqatSalahService;
+    private readonly IPrayerTimeSettings _prayerTimeSettings;
 
-    public AwqatSalahController(IAwqatSalahService awqatSalahService)
+    public AwqatSalahController(IAwqatSalahService awqatSalahService, IPrayerTimeSettings prayerTimeSettings)
     {
         _awqatSalahService = awqatSalahService;
+        _prayerTimeSettings = prayerTimeSettings;
     }
 
     [HttpGet("Daily/{cityId}")]
@@ -38,6 +40,9 @@ public class AwqatSalahController : ControllerBase
     [RateLimitCategory(RateLimitCategory.Heavy)]
     public async Task<ActionResult<IResult>> AwqatSalahDateRange([FromBody] DateRangeFilter filter)
     {
+        if (!_prayerTimeSettings.EnableYearlyEndpoint && !ClientAuthContext.HasScope(HttpContext, ClientScopes.Admin))
+            return NotFound();
+
         return new SuccessDataResult<List<AwqatSalahModel>>(await _awqatSalahService.YearlyAwqatSalah(filter));
     }
 

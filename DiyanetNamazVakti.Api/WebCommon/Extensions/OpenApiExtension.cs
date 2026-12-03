@@ -1,4 +1,5 @@
 using Asp.Versioning.ApiExplorer;
+using DiyanetNamazVakti.Api.WebCommon.Security;
 using Microsoft.AspNetCore.OpenApi;
 using Microsoft.OpenApi;
 using Scalar.AspNetCore;
@@ -34,23 +35,33 @@ public static class OpenApiExtension
                         : null
                 };
 
-                document.Components ??= new OpenApiComponents();
-                document.Components.SecuritySchemes ??= new Dictionary<string, IOpenApiSecurityScheme>();
-                document.Components.SecuritySchemes["Bearer"] = new OpenApiSecurityScheme
+                var clientAuth = context.ApplicationServices.GetRequiredService<IOptions<ClientAuthSettings>>().Value;
+                if (clientAuth.IsEnabled)
                 {
-                    Description = "JWT containing userid claim",
-                    Name = "Authorization",
-                    In = ParameterLocation.Header,
-                    Type = SecuritySchemeType.Http,
-                    BearerFormat = "JWT",
-                    Scheme = "Bearer"
-                };
+                    document.Components ??= new OpenApiComponents();
+                    document.Components.SecuritySchemes ??= new Dictionary<string, IOpenApiSecurityScheme>();
+                    document.Components.SecuritySchemes["ClientId"] = new OpenApiSecurityScheme
+                    {
+                        Description = "İstemci kimliği (X-Client-Id)",
+                        Name = ClientAuthContext.ClientIdHeader,
+                        In = ParameterLocation.Header,
+                        Type = SecuritySchemeType.ApiKey
+                    };
+                    document.Components.SecuritySchemes["ApiKey"] = new OpenApiSecurityScheme
+                    {
+                        Description = "Düz metin API anahtarı (X-Api-Key, KeyHash değil)",
+                        Name = ClientAuthContext.ApiKeyHeader,
+                        In = ParameterLocation.Header,
+                        Type = SecuritySchemeType.ApiKey
+                    };
 
-                document.Security ??= [];
-                document.Security.Add(new OpenApiSecurityRequirement
-                {
-                    [new OpenApiSecuritySchemeReference("Bearer", document)] = []
-                });
+                    document.Security ??= [];
+                    document.Security.Add(new OpenApiSecurityRequirement
+                    {
+                        [new OpenApiSecuritySchemeReference("ClientId", document)] = [],
+                        [new OpenApiSecuritySchemeReference("ApiKey", document)] = []
+                    });
+                }
 
                 return Task.CompletedTask;
             });

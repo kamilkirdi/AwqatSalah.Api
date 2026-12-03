@@ -20,16 +20,16 @@ public class AwqatSalahService : IAwqatSalahService
     private readonly ICacheService _cacheService;
     private readonly IAwqatSalahConnectService _awqatSalahApiService;
     private readonly IPlaceService _placeService;
-    private readonly PrayerTimeSettings _prayerTimeSettings;
+    private readonly IPrayerTimeSettings _prayerTimeSettings;
 
     public AwqatSalahService(IAwqatSalahSettings namazVaktiSettings, ICacheService cacheService, IAwqatSalahConnectService awqatSalahApiService,
-        IPlaceService placeService, IOptions<PrayerTimeSettings> prayerTimeSettings)
+        IPlaceService placeService, IPrayerTimeSettings prayerTimeSettings)
     {
         _namazVaktiSettings = namazVaktiSettings;
         _cacheService = cacheService;
         _awqatSalahApiService = awqatSalahApiService;
         _placeService = placeService;
-        _prayerTimeSettings = prayerTimeSettings.Value;
+        _prayerTimeSettings = prayerTimeSettings;
     }
 
     /// <summary>

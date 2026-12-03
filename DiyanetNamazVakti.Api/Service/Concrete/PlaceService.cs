@@ -90,6 +90,9 @@ public class PlaceService : IPlaceService
     /// <returns></returns>
     public async Task<List<IdCodeName<int>>> GetStatesByCountry(int countryId)
     {
+        if (!await IsCountryAllowed(countryId))
+            return new List<IdCodeName<int>>();
+
         var states = await _cacheService.GetOrCreateAsync("Place.States.ByCountry." + countryId,
             async () => await _awqatSalahApiService.CallService<List<IdCodeName<int>>>($"/api/Place/States/{countryId}", MethodOption.Get, null, new CancellationToken()));
         return await ApplyScope(states, x => x.Id, scope => scope.StateIds);
@@ -102,6 +105,9 @@ public class PlaceService : IPlaceService
     /// <returns></returns>
     public async Task<List<StateWithParentModel>> GetStatesByCountryV2(int countryId)
     {
+        if (!await IsCountryAllowed(countryId))
+            return new List<StateWithParentModel>();
+
         var states = await _cacheService.GetOrCreateAsync("Place.V2.States.ByCountry." + countryId,
             async () => await _awqatSalahApiService.CallService<List<StateWithParentModel>>($"/api/v2/Place/States/{countryId}", MethodOption.Get, null, new CancellationToken()));
         return await ApplyScope(states, x => x.Id, scope => scope.StateIds);
@@ -114,6 +120,9 @@ public class PlaceService : IPlaceService
     /// <returns></returns>
     public async Task<List<IdCodeName<int>>> GetCitiesByState(int stateId)
     {
+        if (!await IsStateAllowed(stateId))
+            return new List<IdCodeName<int>>();
+
         var cities = await _cacheService.GetOrCreateAsync("Place.Cities.ByState." + stateId,
             async () => await _awqatSalahApiService.CallService<List<IdCodeName<int>>>($"/api/Place/Cities/{stateId}", MethodOption.Get, null, new CancellationToken()));
         return await ApplyScope(cities, x => x.Id, scope => scope.CityIds);
@@ -126,6 +135,9 @@ public class PlaceService : IPlaceService
     /// <returns></returns>
     public async Task<List<CityWithParentsModel>> GetCitiesByStateV2(int stateId)
     {
+        if (!await IsStateAllowed(stateId))
+            return new List<CityWithParentsModel>();
+
         var cities = await _cacheService.GetOrCreateAsync("Place.V2.Cities.ByState." + stateId,
             async () => await _awqatSalahApiService.CallService<List<CityWithParentsModel>>($"/api/v2/Place/Cities/{stateId}", MethodOption.Get, null, new CancellationToken()));
         return await ApplyScope(cities, x => x.Id, scope => scope.CityIds);
@@ -159,6 +171,30 @@ public class PlaceService : IPlaceService
             return !_settings.IsRestricted;
 
         return scope.CityIds.Contains(cityId);
+    }
+
+    private async Task<bool> IsCountryAllowed(int countryId)
+    {
+        if (!_settings.ValidateCityIds && !_settings.IsRestricted)
+            return true;
+
+        var scope = await GetScope();
+        if (scope is null)
+            return !_settings.IsRestricted;
+
+        return scope.CountryIds.Contains(countryId);
+    }
+
+    private async Task<bool> IsStateAllowed(int stateId)
+    {
+        if (!_settings.ValidateCityIds && !_settings.IsRestricted)
+            return true;
+
+        var scope = await GetScope();
+        if (scope is null)
+            return !_settings.IsRestricted;
+
+        return scope.StateIds.Contains(stateId);
     }
 
     /// <summary>Süzülmemiş şehir listesi (V2). Kapsam bu listeden üretilir.</summary>

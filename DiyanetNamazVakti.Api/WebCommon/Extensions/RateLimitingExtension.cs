@@ -44,9 +44,10 @@ public static class RateLimitingExtension
                     return RateLimitPartition.GetNoLimiter("none");
 
                 var category = endpoint.Metadata.GetMetadata<RateLimitCategoryAttribute>()?.Category ?? RateLimitCategory.Read;
+                var ip = context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
                 var client = ClientAuthContext.GetClientId(context) is { } id
-                    ? "client:" + id
-                    : "ip:" + (context.Connection.RemoteIpAddress?.ToString() ?? "unknown");
+                    ? (settings.PartitionByIp ? $"client:{id}|ip:{ip}" : $"client:{id}")
+                    : $"ip:{ip}";
 
                 var heavy = category == RateLimitCategory.Heavy;
                 return RateLimitPartition.GetSlidingWindowLimiter((heavy ? "heavy|" : "read|") + client, _ => new SlidingWindowRateLimiterOptions
